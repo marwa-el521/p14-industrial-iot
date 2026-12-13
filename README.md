@@ -41,13 +41,13 @@ Plateforme de collecte, validation, détection d'anomalies et visualisation en t
 ~~~text
 p14-industrial-iot/
 ├── common/          # Contrats partagés (config, seuils, modèles, interfaces)
-├── simulator/       # Générateur de mesures M01..M20 (Étudiant A)
-├── ingestion/       # Validation, moteur d'alertes, consumer & XAUTOCLAIM (Étudiant A)
-├── storage/         # FakeHistoryStore (A), RedisStateStore & CassandraHistoryStore (B)
-├── db/              # Schéma CQL Cassandra (Étudiant B)
-├── api/             # API REST FastAPI à 6 routes (Étudiant A)
-├── dashboard/       # Interface graphique Streamlit (Étudiant B)
-├── scripts/         # Scripts de reset et validation 5 000 mesures (Étudiant B)
+├── simulator/       # Générateur de mesures M01..M20
+├── ingestion/       # Validation, moteur d'alertes, consumer & XAUTOCLAIM
+├── storage/         # FakeHistoryStore, RedisStateStore & CassandraHistoryStore
+├── db/              # Schéma CQL Cassandra
+├── api/             # API REST FastAPI à 6 routes
+├── dashboard/       # Interface graphique Streamlit
+├── scripts/         # Scripts de reset et validation 5 000 mesures
 ├── tests/           # Suite de tests automatisés pytest
 └── docs/            # Contrats d'interface et documentation
 ~~~
