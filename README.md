@@ -68,15 +68,6 @@ pip install -r requirements.txt
 cp .env.example .env
 ~~~
 
-Exemple de contenu du fichier `.env` :
-~~~env
-REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
-REDIS_PASSWORD=VOTRE_MOT_DE_PASSE_REDIS
-CASSANDRA_HOSTS=127.0.0.1
-CASSANDRA_KEYSPACE=industrial_iot
-HISTORY_BACKEND=fake   # Passer à "cassandra" une fois la base Cassandra prête
-~~~
 
 ---
 
