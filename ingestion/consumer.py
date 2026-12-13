@@ -116,7 +116,6 @@ def ensure_consumer_group(client: redis.Redis) -> None:
         print(f"Consumer group '{CONSUMER_GROUP}' créé sur '{STREAM_SENSOR_DATA}'.")
     except redis.exceptions.ResponseError as exc:
         if "BUSYGROUP" in str(exc):
-            # Le groupe existe déjà : comportement normal au redémarrage
             pass
         else:
             raise
@@ -144,7 +143,6 @@ def process_message(
         client.xack(STREAM_SENSOR_DATA, CONSUMER_GROUP, stream_id)
         return
 
-    # Détection des anomalies
     alerts = check_alerts(measure, stream_id)
     in_alert = len(alerts) > 0
 
@@ -166,20 +164,66 @@ def process_message(
     print(f"[OK + XACK] ID={stream_id} | {measure.machine_id} T={measure.temperature}°C")
 
 
-def run_consumer(exit_when_empty: bool = False) -> None:
-    """Boucle principale d'écoute via XREADGROUP."""
+def reclaim_pending_messages(
+    client: redis.Redis,
+    state_store: StateStore,
+    history_store: HistoryStore,
+    min_idle_ms: int = 5000,
+) -> int:
+    """
+    Reprise après crash (XAUTOCLAIM) :
+    Récupère les messages bloqués dans XPENDING depuis plus de `min_idle_ms` ms
+    et les retraite proprement avant d'envoyer XACK.
+    """
+    reclaimed_count = 0
+    start_id = "0-0"
+
+    while True:
+        result = client.xautoclaim(
+            name=STREAM_SENSOR_DATA,
+            groupname=CONSUMER_GROUP,
+            consumername=CONSUMER_NAME,
+            min_idle_time=min_idle_ms,
+            start_id=start_id,
+            count=50,
+        )
+        next_start_id = result[0]
+        claimed_messages = result[1]
+
+        if not claimed_messages:
+            break
+
+        for stream_id, fields in claimed_messages:
+            print(f"[REPRISE XAUTOCLAIM] Retraitement du message bloqué ID={stream_id}")
+            process_message(client, state_store, history_store, stream_id, fields)
+            reclaimed_count += 1
+
+        if next_start_id == "0-0":
+            break
+        start_id = next_start_id
+
+    return reclaimed_count
+
+
+def run_consumer(exit_when_empty: bool = False, claim_idle_ms: int = 5000) -> None:
+    """Boucle principale avec reprise après crash (XAUTOCLAIM) et lecture (XREADGROUP)."""
     client = get_redis_client()
     state_store, history_store = build_stores(client)
     ensure_consumer_group(client)
 
     print(
         f"Démarrage du consumer '{CONSUMER_NAME}' (groupe='{CONSUMER_GROUP}', "
-        f"backend='{HISTORY_BACKEND}')..."
+        f"backend='{HISTORY_BACKEND}', claim_idle={claim_idle_ms}ms)..."
     )
+
+    # 1. Au démarrage, récupérer immédiatement d'éventuels messages abandonnés après un crash
+    recovered = reclaim_pending_messages(client, state_store, history_store, min_idle_ms=claim_idle_ms)
+    if recovered > 0:
+        print(f"Reprise terminée : {recovered} message(s) récupéré(s) et acquitté(s).")
 
     try:
         while True:
-            # Lit jusqu'à 10 nouveaux messages ('>') en attendant max 2000 ms
+            # 2. Lire les nouveaux messages ('>')
             response = client.xreadgroup(
                 groupname=CONSUMER_GROUP,
                 consumername=CONSUMER_NAME,
@@ -189,6 +233,8 @@ def run_consumer(exit_when_empty: bool = False) -> None:
             )
 
             if not response:
+                # Vérifie s'il reste des messages en attente avant de quitter
+                reclaim_pending_messages(client, state_store, history_store, min_idle_ms=claim_idle_ms)
                 if exit_when_empty:
                     print("Plus aucun nouveau message dans le Stream. Arrêt propre.")
                     break
@@ -207,7 +253,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--exit-when-empty",
         action="store_true",
-        help="S'arrêter automatiquement quand tous les messages ont été lus (utile pour les tests)",
+        help="S'arrêter automatiquement quand tous les messages ont été lus",
+    )
+    parser.add_argument(
+        "--claim-idle-ms",
+        type=int,
+        default=5000,
+        help="Délai d'inactivité (en ms) avant reprise via XAUTOCLAIM (défaut: 5000)",
     )
     args = parser.parse_args()
-    run_consumer(exit_when_empty=args.exit_when_empty)
+    run_consumer(exit_when_empty=args.exit_when_empty, claim_idle_ms=args.claim_idle_ms)
+
