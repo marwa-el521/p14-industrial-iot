@@ -7,6 +7,7 @@ WITH replication = {
 USE industrial_iot;
 
 
+
 CREATE TABLE IF NOT EXISTS measurements_by_machine_day (
     machine_id text,
     day date,
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS measurements_by_machine_day (
     measured_at DESC,
     stream_id DESC
 );
+
 
 CREATE TABLE IF NOT EXISTS alerts_by_day (
     day date,
