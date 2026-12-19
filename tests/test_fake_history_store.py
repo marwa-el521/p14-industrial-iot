@@ -1,5 +1,5 @@
 from common.models import Measurement, Alert
-from storage.fake_history_store import FakeHistoryStore
+from tests.fake_history_store import FakeHistoryStore
 
 
 def test_save_and_get_history():

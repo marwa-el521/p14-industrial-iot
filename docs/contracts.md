@@ -10,3 +10,4 @@
   "vibration": "2.1",
   "status": "RUNNING"
 }
+```

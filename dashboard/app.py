@@ -6,6 +6,7 @@ Les seuils d'alerte sont importés de common/thresholds.py pour rester
 identiques à ceux du moteur d'alertes.
 """
 
+import base64
 import html
 import sys
 from datetime import datetime, time, timezone
@@ -55,17 +56,17 @@ SENSORS = {
 
 STATUS_LABELS = {"RUNNING": "En marche", "STOPPED": "À l'arrêt"}
 
-# Palettes inspirées des couleurs système Apple (clair / sombre)
+# Clair : bleu marine et cyan ; sombre : couleurs système Apple
 PALETTES = {
     "light": {
-        "bg": "#F5F5F7", "card": "#FFFFFF", "sidebar": "#FBFBFD",
-        "border": "rgba(0,0,0,0.08)", "text": "#1D1D1F", "text2": "#6E6E73",
-        "fill": "rgba(0,0,0,0.045)", "grid": "rgba(0,0,0,0.06)",
-        "shadow": "0 1px 2px rgba(0,0,0,0.04), 0 6px 20px rgba(0,0,0,0.04)",
-        "blue": "#007AFF", "green": "#34C759", "red": "#FF3B30",
+        "bg": "#F3F6FC", "card": "#FFFFFF", "sidebar": "#002060",
+        "border": "rgba(0,32,96,0.10)", "text": "#002060", "text2": "#52617F",
+        "fill": "rgba(0,32,96,0.06)", "grid": "rgba(0,32,96,0.08)",
+        "shadow": "0 1px 2px rgba(0,32,96,0.04), 0 4px 14px rgba(0,32,96,0.05)",
+        "blue": "#0066CC", "green": "#34C759", "red": "#FF3B30",
         "orange": "#FF9500", "gray": "#8E8E93",
-        "blue_t": "#0066CC", "green_t": "#248A3D", "red_t": "#D70015",
-        "orange_t": "#C93400",
+        "blue_t": "#005BB5", "green_t": "#1B7431", "red_t": "#C40012",
+        "orange_t": "#A84600", "accent": "#00B0F0",
     },
     "dark": {
         "bg": "#0E1117", "card": "#191B22", "sidebar": "#13151B",
@@ -79,30 +80,59 @@ PALETTES = {
     },
 }
 
-# Icônes vectorielles (style trait fin, dérivées de Lucide)
+# Icônes vectorielles (style trait fin, en partie dérivées de Lucide)
 ICONS = {
-    "cpu": '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/>'
-           '<path d="M9 2v3M15 2v3M9 19v3M15 19v3M19 9h3M19 15h3M2 9h3M2 15h3"/>',
-    "thermo": '<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>',
-    "gauge": '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
-    "wave": '<path d="M2 12h3l3-8 4 16 3-8h7"/>',
-    "layers": '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
+    "chart": '<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V7M18 17v-8"/>',
     "x": '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
-    "bell": '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     "alert": '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>'
              '<path d="M12 9v4M12 17h.01"/>',
+    "machine_alert": '<path d="M3 21V10l5 3v-3l5 3h8v8z"/><path d="M8 17h.01M12.5 17h.01M17 17h.01"/>'
+                     '<path d="M18 2v4M18 9h.01"/>',
+    "machine_ok": '<path d="M3 21V10l5 3v-3l5 3h8v8z"/><path d="M8 17h.01M12.5 17h.01M17 17h.01"/>'
+                  '<path d="m15 6 2 2 4-4"/>',
+    "thermo": '<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/><path d="M11.5 8v9"/>',
+    "gauge": '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    "wave": '<path d="M2 12c1.7-7 3.3-7 5 0s3.3 7 5 0 3.3-7 5 0 3.3 7 5 0"/>',
     "check": '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "db": '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/>'
           '<path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
 }
 
+# Logo : usine connectée (toiture en dents de scie, cheminée et ondes de signal)
+LOGO_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#2F8CFF"/><stop offset="1" stop-color="#0057F0"/></linearGradient></defs>'
+    '<rect width="64" height="64" rx="15" fill="url(#g)"/>'
+    '<path d="M12 51V34l11 7v-7l11 7h6l1.5-13h6L50 51z" fill="#fff" stroke="#fff" '
+    'stroke-width="2" stroke-linejoin="round"/>'
+    '<path d="M18 46h4M27 46h4M36 46h4" stroke="#0A62F5" stroke-width="4"/>'
+    '<circle cx="44.5" cy="21.5" r="2.4" fill="#fff"/>'
+    '<path d="M39.2 17.1a7 7 0 0 1 10.6 0M34.9 13.4a12.5 12.5 0 0 1 19.2 0" '
+    'fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>'
+)
+
+
+def svg_uri(svg: str) -> str:
+    """Encode un SVG en URI base64 : st.html supprime les balises <svg> en ligne."""
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
 
 def icon(name: str, size: int = 16) -> str:
-    """Renvoie une icône SVG qui hérite de la couleur du texte."""
-    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
-            f'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
-            f'stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>')
+    """Renvoie une icône qui hérite de la couleur du texte (SVG utilisé comme masque CSS)."""
+    uri = svg_uri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+                  'stroke="#000" stroke-width="2" stroke-linecap="round" '
+                  f'stroke-linejoin="round">{ICONS[name]}</svg>')
+    mask = f"url({uri}) center / contain no-repeat"
+    return (f'<span class="iot-svg" aria-hidden="true" style="width:{size}px;height:{size}px;'
+            f'-webkit-mask:{mask};mask:{mask}"></span>')
+
+
+def logo(size: int) -> str:
+    """Renvoie le logo du projet à la taille demandée (en pixels)."""
+    return (f'<img class="iot-logo" src="{svg_uri(LOGO_SVG)}" width="{size}" height="{size}" '
+            f'alt="Logo Industrial IoT">')
 
 
 # =====================================================================
@@ -131,7 +161,7 @@ BASE_CSS = """
 .stApp, .stApp p, .stApp label, .stApp button, .stApp input, .stApp textarea {
   font-family: var(--font);
 }
-.block-container { max-width: 1440px; padding-top: 2.2rem; padding-bottom: 3rem; }
+.block-container { max-width: 1440px; padding-top: 5rem; padding-bottom: 3rem; }
 [data-testid="stSidebar"] { background: var(--sidebar); border-right: 1px solid var(--border); }
 [data-testid="stDecoration"] { display: none; }
 
@@ -165,8 +195,8 @@ BASE_CSS = """
 .iot-header { display: flex; justify-content: space-between; align-items: flex-end;
   gap: 20px; flex-wrap: wrap; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
 .iot-brand { display: flex; align-items: center; gap: 14px; }
-.iot-logo { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
-  background: var(--text); color: var(--bg); flex-shrink: 0; }
+.iot-logo { display: block; flex-shrink: 0; }
+.iot-svg { display: inline-block; flex-shrink: 0; background: currentColor; }
 .iot-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em;
   text-transform: uppercase; color: var(--text2); }
 .iot-title { font-size: 32px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1; }
@@ -257,10 +287,97 @@ BASE_CSS = """
 """
 
 
+# Thème clair uniquement : sidebar bleu marine et widgets bleus.
+# Le rouge par défaut de Streamlit est remplacé, il reste réservé aux alertes.
+LIGHT_CSS = """
+[data-testid="stHeader"] { background: var(--bg); }
+[data-testid="stMain"] [data-testid="stWidgetLabel"] p { color: var(--text) !important; }
+
+/* Points d'état : vert, orange et rouge francs (le texte garde une teinte plus foncée, lisible) */
+.c-green .iot-dot, .iot-dot[style*="green_t"] { color: var(--green) !important; }
+.c-orange .iot-dot, .iot-dot[style*="orange_t"] { color: var(--orange) !important; }
+.c-red .iot-dot { color: var(--red) !important; }
+
+/* Accents cyan */
+.iot-header { position: relative; }
+.iot-header::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 72px;
+  height: 3px; border-radius: 2px; background: var(--accent); }
+.iot-section-title { display: flex; align-items: center; gap: 10px; }
+.iot-section-title::before { content: ""; width: 4px; height: 20px; border-radius: 2px;
+  background: var(--accent); }
+
+/* Sidebar : textes et icônes blancs */
+[data-testid="stSidebar"] { --text: #FFFFFF; --text2: #B9CCEB; color: #FFFFFF; }
+[data-testid="stSidebar"] :is(h3, label, p, span, button, input) { color: #FFFFFF !important; }
+[data-testid="stSidebar"] [data-testid="stTooltipIcon"] svg { stroke: #B9CCEB !important; }
+[data-testid="stSidebar"] [data-testid="stHeadingDivider"] { background: var(--accent) !important; }
+[data-testid="stSidebar"] :is([data-testid="stSelectbox"] [role="group"], [data-testid="stDateInputField"]) {
+  background: #0D3479 !important; border-color: rgba(255,255,255,0.35) !important; }
+[data-testid="stSidebar"] :is([data-testid="stSelectbox"] [role="group"], [data-testid="stDateInputField"]):is(:hover, :focus-within) {
+  border-color: var(--accent) !important; }
+[data-testid="stSidebar"] [data-testid="stDateInputField"] [role="group"] { background: transparent !important; }
+[data-testid="stSidebar"] [role="spinbutton"]:focus { background: var(--accent) !important; color: #002060 !important; }
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {
+  background: #0066CC !important; border-color: #0066CC !important; }
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"]:hover {
+  background: #0057AD !important; border-color: var(--accent) !important; }
+[data-testid="stSidebar"] [data-testid="stCheckbox"] label > div:not([data-testid]) { background: #5B76A8 !important; }
+[data-testid="stSidebar"] [data-testid="stCheckbox"] label[data-selected="true"] > div:not([data-testid]) {
+  background: var(--accent) !important; }
+[data-testid="stSidebar"] [data-testid="stCheckbox"] label > div:not([data-testid]) > div { background: #FFFFFF !important; }
+
+/* Onglets */
+[data-testid="stTab"], [data-testid="stTab"] * { color: var(--text2) !important; }
+[data-testid="stTab"]:is(:hover, [aria-selected="true"]),
+[data-testid="stTab"]:is(:hover, [aria-selected="true"]) * { color: #0066CC !important; }
+[data-testid="stTab"][aria-selected="true"] > div[data-rac] { background: #0066CC !important; }
+
+/* Boutons segmentés, boutons et dépliants */
+[data-testid="stButtonGroup"] button { color: var(--text) !important; background: #FFFFFF !important;
+  border-color: rgba(0,32,96,0.20) !important; }
+[data-testid="stButtonGroup"] button * { color: inherit !important; }
+[data-testid="stButtonGroup"] button:hover { color: #0066CC !important; border-color: #0066CC !important; }
+[data-testid="stButtonGroup"] button:is([aria-checked="true"], [aria-pressed="true"], [data-selected="true"]) {
+  color: #FFFFFF !important; background: #0066CC !important; border-color: #0066CC !important; }
+[data-testid="stMain"] [data-testid="stDownloadButton"] button { color: #0066CC !important;
+  background: #FFFFFF !important; border-color: rgba(0,102,204,0.45) !important; }
+[data-testid="stMain"] [data-testid="stDownloadButton"] button * { color: inherit !important; }
+[data-testid="stMain"] [data-testid="stDownloadButton"] button:hover { background: #E8F1FB !important;
+  border-color: #0066CC !important; }
+[data-testid="stExpander"] details { background: #FFFFFF; border-color: var(--border) !important; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: var(--text) !important; }
+[data-testid="stExpander"] summary:hover, [data-testid="stExpander"] summary:hover * { color: #0066CC !important; }
+
+/* Curseur : le dégradé de la piste est généré par Streamlit, sa teinte est convertie en bleu */
+[data-testid="stSlider"] [role="group"] > div > div:first-child { filter: hue-rotate(218deg) saturate(2.7) brightness(0.8); }
+[data-testid="stSlider"] [role="group"] > div > div[data-rac] { background: #0066CC !important; }
+[data-testid="stSliderThumbValue"], [data-testid="stSliderThumbValue"] * { color: #0066CC !important; }
+
+/* Multisélection, listes déroulantes et calendrier */
+[data-testid="stMain"] [data-testid="stMultiSelect"] [role="group"] { background: #FFFFFF !important;
+  border-color: rgba(0,32,96,0.20) !important; }
+[data-testid="stMain"] [data-testid="stMultiSelect"] [role="group"]:focus-within { border-color: #0066CC !important; }
+[data-testid="stSelectboxVirtualDropdown"], [data-testid="stMultiSelectVirtualDropdown"],
+[data-testid="stDateInputCalendar"] { background: #FFFFFF !important; color: #002060 !important; }
+[role="option"] { color: #002060 !important; }
+[role="option"]:is([data-focused="true"], [data-hovered="true"]) > div { background: #EEF4FC !important; }
+[role="option"][aria-selected="true"] > div { background: #D9E8F8 !important; font-weight: 600; }
+[data-testid="stDateInputCalendar"] [data-today="true"] { text-decoration-color: #00B0F0 !important; }
+[data-testid="stMultiSelectTagsContainer"] [data-tag] { background: #0066CC !important; color: #FFFFFF !important; }
+[data-testid="stDateInputCalendar"] [role="gridcell"] [data-selected="true"] {
+  background: #0066CC !important; color: #FFFFFF !important; }
+
+/* Focus clavier visible */
+.stApp :is(button, [role="tab"], summary):focus-visible { outline: 2px solid var(--accent) !important;
+  outline-offset: 2px; box-shadow: none !important; }
+"""
+
+
 def inject_css() -> None:
     """Injecte les variables de couleur du thème puis la feuille de style."""
     variables = "".join(f"--{name}: {value};" for name, value in PAL.items())
-    st.html(f"<style>:root {{ {variables} }}\n{BASE_CSS}</style>")
+    theme_css = LIGHT_CSS if PAL is PALETTES["light"] else ""
+    st.html(f"<style>:root {{ {variables} }}\n{BASE_CSS}{theme_css}</style>")
 
 
 inject_css()
@@ -414,7 +531,7 @@ today_utc = datetime.now(timezone.utc).date()
 with st.sidebar:
     st.html(
         f'<div class="iot iot-brand" style="margin:4px 0 6px">'
-        f'<div class="iot-logo" style="width:36px;height:36px;border-radius:10px">{icon("cpu", 20)}</div>'
+        f'{logo(38)}'
         f'<div><div style="font-weight:600;font-size:15px">Industrial IoT</div>'
         f'<div class="iot-muted" style="font-size:12.5px">Projet P14 · Supervision</div></div></div>'
     )
@@ -430,15 +547,6 @@ with st.sidebar:
                              help="Données temps réel toutes les 10 s, historique toutes les 30 s.")
     st.button("Actualiser maintenant", icon=":material/refresh:",
               on_click=refresh_now, width="stretch")
-
-    st.html(
-        '<div class="iot iot-muted" style="font-size:12.5px;line-height:1.7;margin-top:18px">'
-        '<b style="color:var(--text)">Chaîne de données</b><br>'
-        'Simulateur → Redis Streams → Consumer<br>'
-        '→ Redis (état temps réel)<br>'
-        '→ Cassandra (historique)<br>'
-        '→ FastAPI → Streamlit</div>'
-    )
 
 LIVE_REFRESH = "10s" if auto_refresh else None
 HISTORY_REFRESH = "30s" if auto_refresh else None
@@ -476,7 +584,7 @@ def header_and_kpis() -> None:
 
     st.html(
         f'<div class="iot iot-header">'
-        f'<div class="iot-brand"><div class="iot-logo">{icon("cpu", 24)}</div><div>'
+        f'<div class="iot-brand">{logo(50)}<div>'
         f'<div class="iot-eyebrow">Industrial IoT · P14</div>'
         f'<div class="iot-title">Supervision industrielle</div>'
         f'<div class="iot-sub">Parc de 20 machines · temps réel Redis et historique Cassandra · '
@@ -501,15 +609,15 @@ def header_and_kpis() -> None:
 
     cards = [
         kpi_card("Mesures traitées", fr_int(processed),
-                 "Validées puis enregistrées", "layers", "blue"),
+                 "Validées puis enregistrées", "chart", "blue"),
         kpi_card("Mesures rejetées", fr_int(rejected),
                  f"{reject_rate} % des mesures reçues", "x",
                  "orange" if rejected else "gray"),
         kpi_card("Alertes détectées", fr_int(stats.get("alerts", 0)),
-                 "Cumul des dépassements de seuil", "bell", "red" if stats.get("alerts") else "gray"),
+                 "Cumul des dépassements de seuil", "alert", "red" if stats.get("alerts") else "gray"),
         kpi_card("Machines en alerte", f'{in_alert}<span class="iot-muted" style="font-size:20px"> / 20</span>',
                  "Anomalie active en ce moment" if in_alert else "Aucune anomalie active",
-                 "alert" if in_alert else "check", "red" if in_alert else "green"),
+                 "machine_alert" if in_alert else "machine_ok", "red" if in_alert else "green"),
     ]
     st.html(f'<div class="iot iot-grid iot-kpis">{"".join(cards)}</div>')
 
@@ -759,7 +867,7 @@ def sensor_chart(df: pd.DataFrame, sensor: str, x_mode: str) -> alt.LayerChart:
     # Éléments de survol : ligne verticale, point actif et zones invisibles d'infobulle
     hover_rule = base.mark_rule(color=PAL["text2"], strokeWidth=1, opacity=0.5) \
         .transform_filter(hover)
-    hover_point = base.mark_circle(size=70, color=PAL["blue"], stroke=PAL["card"],
+    hover_point = base.mark_circle(size=70, color=PAL.get("accent", PAL["blue"]), stroke=PAL["card"],
                                    strokeWidth=2).encode(y=y).transform_filter(hover)
     selectors = base.mark_circle(size=140, opacity=0).encode(
         y=y,
@@ -1041,8 +1149,12 @@ with tab_history:
 with tab_alerts:
     alerts_view()
 
-st.html(
-    '<div class="iot iot-muted" style="font-size:12px;text-align:center;margin-top:28px">'
-    'P14 Industrial IoT · Redis Streams · Redis Hashes &amp; Sets · Apache Cassandra · FastAPI · Streamlit'
-    '</div>'
-)
+
+@st.fragment(run_every="2s")
+def follow_native_theme() -> None:
+    """Recharge la page lorsque le thème est changé dans le menu de Streamlit."""
+    if current_palette() is not PAL:
+        st.rerun()
+
+
+follow_native_theme()

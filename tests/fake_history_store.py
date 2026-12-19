@@ -6,8 +6,8 @@ from common.models import Measurement, Alert
 
 class FakeHistoryStore(HistoryStore):
     """
-    Implémentation en mémoire de HistoryStore (jours 3 à 7).
-    Permet de développer et tester le Consumer et l'API avant que Cassandra soit prête.
+    Implémentation en mémoire de HistoryStore, réservée aux tests unitaires.
+    Les données sont propres à l'instance : elles ne sont ni persistées, ni partagées entre processus.
     """
 
     def __init__(self) -> None:

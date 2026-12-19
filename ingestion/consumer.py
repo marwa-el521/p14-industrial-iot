@@ -14,19 +14,19 @@ from common.config import (
     MACHINES_ALERT_SET,
     STATS_HASH,
     STREAM_ALERTS,
-    HISTORY_BACKEND,
     MACHINE_IDS,
 )
 from common.interfaces import StateStore, HistoryStore
 from common.models import Measurement, Alert
 from ingestion.validation import validate_measurement, ValidationError
 from ingestion.alert_engine import check_alerts
+from storage.cassandra_store import CassandraHistoryStore
 
 
 class _FallbackRedisStateStore(StateStore):
     """
-    Adaptateur interne respectant le contrat StateStore (Section 3.C et 3.E).
-    Utilisé automatiquement tant que storage/redis_store.py de l'Étudiant B n'est pas fusionné.
+    Implémentation de secours de StateStore, sans pipeline (écritures non atomiques).
+    Utilisée uniquement si l'import de storage.redis_store échoue (voir build_stores).
     """
 
     def __init__(self, client: redis.Redis) -> None:
@@ -87,21 +87,15 @@ def get_redis_client() -> redis.Redis:
 
 
 def build_stores(client: redis.Redis) -> tuple[StateStore, HistoryStore]:
-    """Instancie le StateStore (Redis) et le HistoryStore (Fake ou Cassandra)."""
+    """Instancie le StateStore (Redis) et le HistoryStore (Cassandra)."""
     try:
         from storage.redis_store import RedisStateStore
         state_store: StateStore = RedisStateStore(client)
     except ImportError:
         state_store = _FallbackRedisStateStore(client)
 
-    if HISTORY_BACKEND == "cassandra":
-        from storage.cassandra_store import CassandraHistoryStore
-        history_store: HistoryStore = CassandraHistoryStore()
-    else:
-        from storage.fake_history_store import FakeHistoryStore
-        history_store = FakeHistoryStore()
-
-    return state_store, history_store
+    # La connexion à Cassandra n'est ouverte qu'à la première requête
+    return state_store, CassandraHistoryStore()
 
 
 def ensure_consumer_group(client: redis.Redis) -> None:
@@ -132,7 +126,7 @@ def process_message(
     Traite un message individuel :
     1. Validation -> si invalide, incrémente rejected + XACK
     2. Détection d'alertes
-    3. Écriture état actuel (Redis) + historique (Fake/Cassandra)
+    3. Écriture état actuel (Redis) + historique (Cassandra)
     4. XACK après les écritures
     """
     try:
@@ -154,7 +148,7 @@ def process_message(
         state_store.incr_stat("alerts")
         print(f"[ALERTE] {alert.machine_id} | {alert.sensor_type}={alert.value} (seuil {alert.threshold})")
 
-    # 2. Écritures dans le stockage historique (Fake ou Cassandra)
+    # 2. Écritures dans le stockage historique (Cassandra)
     history_store.save_measurement(measure, stream_id)
     for alert in alerts:
         history_store.save_alert(alert)
@@ -213,7 +207,7 @@ def run_consumer(exit_when_empty: bool = False, claim_idle_ms: int = 5000) -> No
 
     print(
         f"Démarrage du consumer '{CONSUMER_NAME}' (groupe='{CONSUMER_GROUP}', "
-        f"backend='{HISTORY_BACKEND}', claim_idle={claim_idle_ms}ms)..."
+        f"historique=Cassandra, claim_idle={claim_idle_ms}ms)..."
     )
 
     # 1. Au démarrage, récupérer immédiatement d'éventuels messages abandonnés après un crash
