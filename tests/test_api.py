@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app, get_dependencies
 from common.models import Measurement, Alert
-from storage.fake_history_store import FakeHistoryStore
+from tests.fake_history_store import FakeHistoryStore
 
 
 def _setup_mock_dependencies():
@@ -45,6 +45,7 @@ def test_api_all_6_routes_success():
     r1 = client.get("/health")
     assert r1.status_code == 200
     assert r1.json()["status"] == "ok"
+    assert r1.json()["history_backend"] == "cassandra"
 
     # 2. /machines
     r2 = client.get("/machines")

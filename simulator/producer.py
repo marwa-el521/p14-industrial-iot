@@ -33,7 +33,7 @@ def get_redis_client() -> redis.Redis:
 
 
 def generate_normal_measurement(machine_id: str) -> dict:
-    """Génère une mesure normale conforme au contrat (Section 3.A et 3.B)."""
+    """Génère une mesure conforme à docs/contracts.md, dans les plages normales de common/thresholds.py."""
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     measure = Measurement(
         machine_id=machine_id,

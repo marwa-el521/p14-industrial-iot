@@ -1,6 +1,17 @@
-from unittest.mock import MagicMock
-from ingestion.consumer import process_message, reclaim_pending_messages
-from storage.fake_history_store import FakeHistoryStore
+from unittest.mock import MagicMock, patch
+from ingestion.consumer import build_stores, process_message, reclaim_pending_messages
+from storage.cassandra_store import CassandraHistoryStore
+from storage.redis_store import RedisStateStore
+from tests.fake_history_store import FakeHistoryStore
+
+
+def test_build_stores_uses_redis_and_cassandra_only():
+    with patch("storage.cassandra_store.connection") as connection:
+        state_store, history_store = build_stores(MagicMock())
+
+    assert isinstance(state_store, RedisStateStore)
+    assert isinstance(history_store, CassandraHistoryStore)
+    connection.assert_not_called()  # Aucune connexion avant la première requête
 
 
 def test_process_valid_and_alert_message():

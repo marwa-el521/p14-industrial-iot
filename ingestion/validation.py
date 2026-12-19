@@ -5,7 +5,7 @@ from typing import Dict, Any
 from common.config import MACHINE_IDS
 from common.models import Measurement, VALID_STATUSES
 
-# Liste des 6 champs obligatoires définis dans le contrat (Section 3.A)
+# Les 6 champs obligatoires d'une mesure (voir docs/contracts.md)
 REQUIRED_FIELDS = {
     "machine_id",
     "measured_at",

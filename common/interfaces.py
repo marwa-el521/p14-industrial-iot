@@ -4,7 +4,7 @@ from common.models import Measurement, Alert
 
 
 class StateStore(ABC):
-    """Interface du stockage temps réel Redis (implémentée par Étudiant B)."""
+    """Interface du stockage temps réel Redis."""
 
     @abstractmethod
     def get_state(self, machine_id: str) -> Optional[Dict[str, Any]]:
@@ -32,7 +32,7 @@ class StateStore(ABC):
 
 
 class HistoryStore(ABC):
-    """Interface du stockage historique (Fake par A, Cassandra par B)."""
+    """Interface du stockage historique Cassandra."""
 
     @abstractmethod
     def save_measurement(self, measure: Measurement, stream_id: str) -> None:

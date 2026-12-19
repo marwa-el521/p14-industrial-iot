@@ -7,14 +7,13 @@ from common.config import (
     MACHINE_IDS,
     MACHINES_ALERT_SET,
     STATS_HASH,
-    HISTORY_BACKEND,
 )
 from common.interfaces import StateStore, HistoryStore
 from ingestion.consumer import get_redis_client, build_stores
 
 app = FastAPI(
     title="P14 Industrial IoT API",
-    description="API de supervision industrielle temps réel (Redis) et historique (Cassandra/Fake)",
+    description="API de supervision industrielle temps réel (Redis) et historique (Cassandra)",
     version="1.0.0",
 )
 
@@ -46,7 +45,8 @@ def health_check(deps: Tuple = Depends(get_dependencies)):
         return {
             "status": "ok",
             "redis": "connected",
-            "history_backend": HISTORY_BACKEND,
+            # Stockage utilisé ; sa disponibilité n'est pas testée par cette route
+            "history_backend": "cassandra",
         }
     except redis.RedisError as exc:
         raise HTTPException(
